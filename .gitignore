@@ -11,3 +11,6 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 Package.resolved
+
+# Personal study notes (not published)
+learning/

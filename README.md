@@ -1,5 +1,7 @@
 # ToggleSync
 
+[![CI](https://github.com/pratikHan/toggle-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/pratikHan/toggle-sync/actions/workflows/ci.yml)
+
 Correct optimistic likes, favorites and bookmarks for Swift apps, without writing the async state handling again for every button.
 
 > 🚧 **Work in progress** — not ready for production use yet.
@@ -17,9 +19,22 @@ ToggleSync tracks a **desired** value (what the user last tapped) and a **confir
 - Support for SwiftUI, UIKit/Combine and `AsyncStream`
 - Swift 6 concurrency, zero dependencies
 
+## Requirements
+
+iOS 17+, macOS 14+, tvOS 17+, watchOS 10+, visionOS 1+ · Swift 6
+
 ## Installation
 
 Coming soon (Swift Package Manager).
+
+## Development
+
+```sh
+swift build
+swift test
+swift format lint --strict --recursive Package.swift Sources Tests   # lint
+swift format --in-place --recursive Package.swift Sources Tests      # auto-format
+```
 
 ## License
 
