@@ -48,6 +48,11 @@ public struct ToggleConfiguration: Sendable {
     /// Sorts the errors `perform` throws. The default understands `URLError`; see
     /// ``FailureKind/init(classifying:)``.
     public var classify: @Sendable (any Error) -> FailureKind
+    /// How many items the store keeps before it forgets idle ones, least recently used first, down
+    /// to 90% of the limit (FR-24). An item is only forgotten when it is synced with nothing under way, nothing
+    /// outside the store holds its ``ToggleState``, and no stream or publisher follows it. `nil`
+    /// keeps every item.
+    public var idleItemLimit: Int?
 
     /// Creates a configuration. The defaults send at once, roll back on failure, and retry
     /// transient failures twice with exponential backoff.
@@ -58,7 +63,8 @@ public struct ToggleConfiguration: Sendable {
         backoff: Backoff = .exponential(),
         requestTimeout: Duration? = nil,
         cancelsInFlight: Bool = false,
-        classify: @escaping @Sendable (any Error) -> FailureKind = { FailureKind(classifying: $0) }
+        classify: @escaping @Sendable (any Error) -> FailureKind = { FailureKind(classifying: $0) },
+        idleItemLimit: Int? = 1_000
     ) {
         self.debounce = debounce
         self.onFailure = onFailure
@@ -67,6 +73,7 @@ public struct ToggleConfiguration: Sendable {
         self.requestTimeout = requestTimeout
         self.cancelsInFlight = cancelsInFlight
         self.classify = classify
+        self.idleItemLimit = idleItemLimit.map { max(0, $0) }
     }
 
     func reducerPolicy(reconciles: Bool) -> ReducerPolicy {

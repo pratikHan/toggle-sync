@@ -78,6 +78,21 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
         }
     }
 
+    /// Drops an idle item and any timers it left behind, such as a debounce whose taps cancelled
+    /// out. Does nothing while the item is busy.
+    func forget(_ id: ID) {
+        guard items[id]?.isBusy != true else { return }
+        items[id] = nil
+        for kind in JobKind.allCases {
+            cancelJob(kind, for: id)
+        }
+    }
+
+    /// Async work under way for `id`, for tests.
+    func jobCount(for id: ID) -> Int {
+        jobs.keys.filter { $0.id == id }.count
+    }
+
     private func run(_ effect: ItemEffect<Value>, for id: ID) {
         switch effect {
         case .send(let generation, let value, _):
@@ -113,7 +128,7 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
 
     // MARK: - Jobs
 
-    private enum JobKind {
+    private enum JobKind: CaseIterable {
         case request
         case timeout
         case debounce

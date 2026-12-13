@@ -4,10 +4,11 @@
     extension ToggleSync {
         /// The item's state now and after every visible change, for Combine (FR-22).
         public func publisher(for id: ID) -> AnyPublisher<ToggleSnapshot, Never> {
+            touch(id)
             if let subject = subjects[id] {
                 return subject.eraseToAnyPublisher()
             }
-            let subject = CurrentValueSubject<ToggleSnapshot, Never>(snapshot(id))
+            let subject = CurrentValueSubject<ToggleSnapshot, Never>(currentSnapshot(id))
             subjects[id] = subject
             return subject.eraseToAnyPublisher()
         }

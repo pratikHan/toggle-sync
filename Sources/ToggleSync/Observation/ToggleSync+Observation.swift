@@ -1,20 +1,27 @@
 extension ToggleSync {
     /// The item's observable state for SwiftUI (FR-21). The same object every time for the same
     /// item, and views reading it redraw only when that item changes.
+    ///
+    /// Pass it into the view that shows it, as a property, rather than looking it up inside
+    /// `body`. While a view holds it, the store knows the item is on screen and never forgets it
+    /// (FR-24).
     public subscript(id: ID) -> ToggleState {
+        touch(id)
         if let state = states[id] {
             return state
         }
-        let state = ToggleState(snapshot(id))
+        let state = ToggleState(currentSnapshot(id))
         states[id] = state
+        evictIfNeeded()
         return state
     }
 
     /// The item's state now and after every visible change, for UIKit or any async code (FR-22).
     /// Keeps only the newest state if the consumer falls behind.
     public func updates(for id: ID) -> AsyncStream<ToggleSnapshot> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            continuation.yield(snapshot(id))
+        touch(id)
+        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            continuation.yield(currentSnapshot(id))
             let token = itemSubscribers[id, default: Subscribers()].add(continuation)
             continuation.onTermination = { [weak self] _ in
                 Task { @MainActor in
@@ -60,7 +67,8 @@ extension ToggleSync {
     }
 
     func itemChanged(_ id: ID) {
-        let snapshot = snapshot(id)
+        touchIfKnown(id)
+        let snapshot = currentSnapshot(id)
         states[id]?.apply(snapshot)
         itemSubscribers[id]?.yield(snapshot)
         changeSubscribers.yield(id)

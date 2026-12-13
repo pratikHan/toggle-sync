@@ -50,6 +50,16 @@ public final class ToggleSync<ID: Hashable & Sendable> {
         let eventSubject = PassthroughSubject<ToggleEvent<ID>, Never>()
     #endif
 
+    // Eviction (see ToggleSync+Eviction.swift).
+    let idleItemLimit: Int?
+    /// Every item the store tracks, with when it was last used.
+    var lastUsed: [ID: UInt64] = [:]
+    /// Uses in order, oldest first. An entry is stale once the item is used again or forgotten.
+    var useLog: [(order: UInt64, id: ID)] = []
+    var useCount: UInt64 = 0
+    /// Set when too few items could be forgotten, so the store isn't scanned again until it grows.
+    var evictionPausedBelow = 0
+
     /// Creates a store.
     ///
     /// - Parameters:
@@ -67,6 +77,7 @@ public final class ToggleSync<ID: Hashable & Sendable> {
         perform: @escaping Perform
     ) {
         self.name = name
+        idleItemLimit = configuration.idleItemLimit
         engine = ToggleEngine(configuration: configuration, clock: clock, perform: perform, reconcile: reconcile)
         engine.onChange = { [weak self] id in
             self?.itemChanged(id)
@@ -100,12 +111,15 @@ public final class ToggleSync<ID: Hashable & Sendable> {
 
     /// Sets the item's value at once and sends it, unless the server already has it (FR-5, FR-7).
     public func set(_ id: ID, to isOn: Bool) {
+        touch(id)
         engine.handle(.intent(isOn), for: id)
+        evictIfNeeded()
     }
 
     /// Sends the user's choice again after it ``ToggleStatus/failed`` or became
     /// ``ToggleStatus/uncertain``. Does nothing otherwise.
     public func retry(_ id: ID) {
+        touchIfKnown(id)
         engine.handle(.retry, for: id)
     }
 
@@ -131,16 +145,17 @@ public final class ToggleSync<ID: Hashable & Sendable> {
         version: Int? = nil,
         fetchedAt stamp: FetchStamp? = nil
     ) {
-        let stamp = IngestStamp(startedAt: (stamp ?? .now()).time, version: version)
-        engine.handle(.ingest(isOn, count: count, stamp: stamp), for: id)
+        record(id, isOn: isOn, count: count, version: version, stamp: stamp ?? .now())
+        evictIfNeeded()
     }
 
     /// Records many items' values from one fetch (FR-18). See ``ingest(_:isOn:count:version:fetchedAt:)``.
     public func ingest(_ values: [ID: Bool], fetchedAt stamp: FetchStamp? = nil) {
         let stamp = stamp ?? .now()
         for (id, isOn) in values {
-            ingest(id, isOn: isOn, fetchedAt: stamp)
+            record(id, isOn: isOn, count: nil, version: nil, stamp: stamp)
         }
+        evictIfNeeded()
     }
 
     /// Records many items' values and counts from one fetch (FR-18). See
@@ -148,8 +163,14 @@ public final class ToggleSync<ID: Hashable & Sendable> {
     public func ingest(_ entries: [(id: ID, isOn: Bool, count: Int?)], fetchedAt stamp: FetchStamp? = nil) {
         let stamp = stamp ?? .now()
         for entry in entries {
-            ingest(entry.id, isOn: entry.isOn, count: entry.count, fetchedAt: stamp)
+            record(entry.id, isOn: entry.isOn, count: entry.count, version: nil, stamp: stamp)
         }
+        evictIfNeeded()
+    }
+
+    private func record(_ id: ID, isOn: Bool, count: Int?, version: Int?, stamp: FetchStamp) {
+        touch(id)
+        engine.handle(.ingest(isOn, count: count, stamp: IngestStamp(startedAt: stamp.time, version: version)), for: id)
     }
 
     // MARK: - Reading
@@ -157,17 +178,24 @@ public final class ToggleSync<ID: Hashable & Sendable> {
     /// The value to show for the item: the user's latest choice, or the server's value if there is
     /// none. Off for an item the store has never seen.
     public func isOn(_ id: ID) -> Bool {
-        engine[id]?.desired ?? false
+        touchIfKnown(id)
+        return engine[id]?.desired ?? false
     }
 
     /// The count to show for the item, adjusted for a choice the server hasn't confirmed yet
     /// (FR-19). `nil` until the server reports a count.
     public func count(_ id: ID) -> Int? {
-        engine[id]?.displayCount
+        touchIfKnown(id)
+        return engine[id]?.displayCount
     }
 
     /// Everything about the item at this moment.
     public func snapshot(_ id: ID) -> ToggleSnapshot {
+        touchIfKnown(id)
+        return currentSnapshot(id)
+    }
+
+    func currentSnapshot(_ id: ID) -> ToggleSnapshot {
         guard let state = engine[id] else {
             return ToggleSnapshot(isOn: false, count: nil, status: .synced, error: nil)
         }

@@ -5,20 +5,24 @@ import Observation
 /// Each item has its own object, and a property only changes when its value does, so a view that
 /// reads one item redraws for that item alone, not for every toggle in a feed (NFR-5).
 ///
+/// Pass it into the view that shows it, so the view holds it while on screen and the store never
+/// forgets the item from under it:
+///
 /// ```swift
 /// struct LikeButton: View {
-///     let likes: ToggleSync<Post.ID>
-///     let post: Post
+///     let state: ToggleState          // likes[post.id], from the parent
+///     let toggle: () -> Void
 ///
 ///     var body: some View {
-///         let state = likes[post.id]
-///         Button { likes.toggle(post.id) } label: {
+///         Button(action: toggle) {
 ///             Label("\(state.count ?? 0)", systemImage: state.isOn ? "heart.fill" : "heart")
 ///         }
 ///         .opacity(state.isUncertain ? 0.6 : 1)
 ///         .accessibilityValue(state.accessibilityValue)
 ///     }
 /// }
+///
+/// LikeButton(state: likes[post.id]) { likes.toggle(post.id) }
 /// ```
 @Observable
 @MainActor
