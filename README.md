@@ -9,7 +9,7 @@ ToggleSync tracks what the user last tapped and what the server last confirmed, 
 combines rapid taps into the fewest requests, ignores stale replies and stale feed data, rolls back
 or keeps failures, and shows timeouts as uncertain instead of guessing. Swift 6, zero dependencies.
 
-> **Status: 0.x.** The API may still change before 1.0.
+> **Status: 0.1.0.** The API may still change before 1.0.
 
 ## Bugs this prevents
 
