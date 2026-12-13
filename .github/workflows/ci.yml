@@ -40,3 +40,25 @@ jobs:
             -scheme ToggleSync \
             -destination 'generic/platform=iOS Simulator' \
             SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+
+  docs:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build documentation (warnings are errors)
+        run: |
+          xcodebuild docbuild \
+            -scheme ToggleSync \
+            -destination 'generic/platform=macOS' \
+            OTHER_DOCC_FLAGS="--warnings-as-errors"
+
+  demo:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the demo app for iOS Simulator
+        working-directory: Demo/ToggleSyncDemo.swiftpm
+        run: |
+          xcodebuild build \
+            -scheme ToggleSyncDemo \
+            -destination 'generic/platform=iOS Simulator'
