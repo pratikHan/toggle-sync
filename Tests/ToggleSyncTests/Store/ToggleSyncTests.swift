@@ -2,7 +2,7 @@ import Testing
 
 @testable import ToggleSync
 
-@Suite @MainActor struct ToggleSyncTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor struct ToggleSyncTests {
     struct Post {
         var id: Int
         var isLiked: Bool

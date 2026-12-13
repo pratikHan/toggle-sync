@@ -1,3 +1,7 @@
+#if canImport(Combine)
+    import Combine
+#endif
+
 /// Correct optimistic toggles, such as like, favorite or bookmark, for every item of one kind.
 ///
 /// Declare once how to set the value on the server, then call ``toggle(_:)``. The new value shows
@@ -36,6 +40,16 @@ public final class ToggleSync<ID: Hashable & Sendable> {
 
     let engine: ToggleEngine<ID, Bool>
 
+    // Observation (see ToggleSync+Observation.swift).
+    var states: [ID: ToggleState] = [:]
+    var itemSubscribers: [ID: Subscribers<ToggleSnapshot>] = [:]
+    var changeSubscribers = Subscribers<ID>()
+    var eventSubscribers = Subscribers<ToggleEvent<ID>>()
+    #if canImport(Combine)
+        var subjects: [ID: CurrentValueSubject<ToggleSnapshot, Never>] = [:]
+        let eventSubject = PassthroughSubject<ToggleEvent<ID>, Never>()
+    #endif
+
     /// Creates a store.
     ///
     /// - Parameters:
@@ -54,6 +68,12 @@ public final class ToggleSync<ID: Hashable & Sendable> {
     ) {
         self.name = name
         engine = ToggleEngine(configuration: configuration, clock: clock, perform: perform, reconcile: reconcile)
+        engine.onChange = { [weak self] id in
+            self?.itemChanged(id)
+        }
+        engine.onOutcome = { [weak self] id, outcome in
+            self?.send(ToggleEvent(outcome, for: id))
+        }
     }
 
     /// Creates a store whose `perform` returns nothing. Success means the requested value was

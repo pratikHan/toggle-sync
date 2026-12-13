@@ -13,9 +13,13 @@ final class ScriptedServer: @unchecked Sendable {
         var isAnswered = false
     }
 
+    private typealias Answer = Result<ToggleReply<Bool>?, any Error>
+
     private let lock = NSLock()
     private var calls: [Call] = []
     private var continuations: [Int: CheckedContinuation<ToggleReply<Bool>?, any Error>] = [:]
+    /// Answers given after a call was counted but before it started waiting.
+    private var earlyAnswers: [Int: Answer] = [:]
     private var ignoringCancellation = false
 
     var callCount: Int { lock.withLock { calls.count } }
@@ -42,23 +46,25 @@ final class ScriptedServer: @unchecked Sendable {
             if ignoresCancellation {
                 lock.withLock { calls[index].wasCancelled = true }
             } else {
-                answer(index, cancelled: true) { $0.resume(throwing: CancellationError()) }
+                answer(index, .failure(CancellationError()), cancelled: true)
             }
         }
     }
 
     func succeed(_ index: Int, _ reply: ToggleReply<Bool>? = nil) {
-        answer(index) { $0.resume(returning: reply) }
+        answer(index, .success(reply))
     }
 
     func fail(_ index: Int, _ error: any Error) {
-        answer(index) { $0.resume(throwing: error) }
+        answer(index, .failure(error))
     }
 
     private func register(_ index: Int, _ continuation: CheckedContinuation<ToggleReply<Bool>?, any Error>) {
         lock.lock()
         defer { lock.unlock() }
-        if Task.isCancelled, !ignoringCancellation {
+        if let early = earlyAnswers.removeValue(forKey: index) {
+            continuation.resume(with: early)
+        } else if Task.isCancelled, !ignoringCancellation {
             calls[index].wasCancelled = true
             calls[index].isAnswered = true
             continuation.resume(throwing: CancellationError())
@@ -67,20 +73,19 @@ final class ScriptedServer: @unchecked Sendable {
         }
     }
 
-    private func answer(
-        _ index: Int,
-        cancelled: Bool = false,
-        _ resume: (CheckedContinuation<ToggleReply<Bool>?, any Error>) -> Void
-    ) {
-        let continuation = lock.withLock {
-            let continuation = continuations.removeValue(forKey: index)
-            if continuation != nil {
-                calls[index].isAnswered = true
-                calls[index].wasCancelled = cancelled
+    /// Answers a call once. A call that isn't waiting yet gets the answer when it starts to.
+    private func answer(_ index: Int, _ answer: Answer, cancelled: Bool = false) {
+        let continuation = lock.withLock { () -> CheckedContinuation<ToggleReply<Bool>?, any Error>? in
+            guard !calls[index].isAnswered else { return nil }
+            calls[index].isAnswered = true
+            calls[index].wasCancelled = cancelled
+            guard let continuation = continuations.removeValue(forKey: index) else {
+                earlyAnswers[index] = answer
+                return nil
             }
             return continuation
         }
-        continuation.map(resume)
+        continuation?.resume(with: answer)
     }
 }
 

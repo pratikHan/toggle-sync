@@ -12,7 +12,9 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
     typealias Perform = @Sendable (ID, Value) async throws -> ToggleReply<Value>?
     typealias Reconcile = @Sendable (ID) async throws -> Value
 
-    /// Called after an item's state changes.
+    /// Called after a change the UI can see: the value, the count, the status or the error. Changes
+    /// to bookkeeping alone, such as a newer server value while a tap is on its way, are not
+    /// reported, so views don't redraw for nothing.
     var onChange: ((ID) -> Void)?
     /// Called for confirmations, failures, rollbacks and uncertainty (FR-23).
     var onOutcome: ((ID, ItemOutcome<Value>) -> Void)?
@@ -64,10 +66,13 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
                 return
             }
         }
+        let visibleBefore = items[id].map(VisibleState.init)
         let effects = state.reduce(event, at: tick(), policy: policy)
         // Stored before the effects run, so an `onOutcome` handler that toggles again sees it.
         items[id] = state
-        onChange?(id)
+        if visibleBefore != VisibleState(state) {
+            onChange?(id)
+        }
         for effect in effects {
             run(effect, for: id)
         }
@@ -88,6 +93,21 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
             startReconcile(for: id)
         case .notify(let outcome):
             onOutcome?(id, outcome)
+        }
+    }
+
+    /// The parts of an item the UI shows.
+    private struct VisibleState: Equatable {
+        var desired: Value
+        var count: CountSnapshot<Value>?
+        var status: ToggleStatus
+        var hasError: Bool
+
+        init(_ state: ItemState<Value>) {
+            desired = state.desired
+            count = state.count
+            status = state.status
+            hasError = state.error != nil
         }
     }
 

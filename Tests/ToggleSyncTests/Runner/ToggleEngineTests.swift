@@ -43,7 +43,7 @@ final class EngineHarness {
     var state: ItemState<Bool>? { engine["a"] }
 }
 
-@Suite @MainActor struct ToggleEngineTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor struct ToggleEngineTests {
     @Test func sendsOffTheMainActorAndConfirms() async {
         let h = EngineHarness()
         h.tap(true)

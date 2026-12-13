@@ -6,7 +6,7 @@ import Testing
 /// The real engine, real tasks, and a server that answers in a random order across items, with
 /// some transient failures. Fewer runs than the simulation, because each one uses real
 /// concurrency.
-@Suite @MainActor struct EngineFuzzTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor struct EngineFuzzTests {
     @Test(arguments: 1...40)
     func everyItemEndsWithItsLastTap(seed: UInt64) async {
         var rng = SplitMix64(seed: seed)
