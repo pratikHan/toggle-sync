@@ -58,8 +58,9 @@ struct ItemState<Value: Equatable & Sendable>: Sendable {
 
     /// The newest server version applied to `confirmed`, if the server sends versions.
     var confirmedVersion: Int?
-    /// When `confirmed` was last learned. A fetch that started before this is stale (FR-17).
-    var confirmedAt: LogicalTime?
+    /// Fetches that started before this are stale (FR-17): the item has since learned something
+    /// newer, or lost track of the server's value through a timeout or a cancel.
+    var staleBefore: LogicalTime?
 
     var isDebouncing = false
     var isRetryScheduled = false

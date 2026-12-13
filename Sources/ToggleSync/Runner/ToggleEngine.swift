@@ -46,8 +46,8 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
         items[id]
     }
 
-    /// Advances the logical clock and returns the new time. Fetches call this when they start, so
-    /// their data can be ordered against replies (FR-17).
+    /// Advances the logical clock and returns the new time. Every event gets a time, and fetches
+    /// take one when they start, so their data can be ordered against what the item learned (FR-17).
     func tick() -> LogicalTime {
         now += 1
         return now
@@ -66,7 +66,7 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
                 return
             }
         }
-        let effects = state.reduce(event, policy: policy)
+        let effects = state.reduce(event, at: tick(), policy: policy)
         // Stored before the effects run, so an `onOutcome` handler that toggles again sees it.
         items[id] = state
         onChange?(id)
@@ -113,21 +113,14 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
         var task: Task<Void, Never>
     }
 
-    /// What a job reports. Replies get their logical time when they arrive on the main actor.
-    private enum JobResult: Sendable {
-        case event(ItemEvent<Value>)
-        case replied(generation: Int, Reply<Value>?)
-        case reconciled(Value)
-    }
-
     private func startRequest(generation: Int, value: Value, for id: ID) {
         let perform = perform
         let classify = configuration.classify
         startJob(.request, for: id) {
             do {
-                return .replied(generation: generation, try await perform(id, value))
+                return .succeeded(generation: generation, reply: try await perform(id, value))
             } catch {
-                return .event(.failed(generation: generation, error: error, kind: classify(error)))
+                return .failed(generation: generation, error: error, kind: classify(error))
             }
         }
         if let timeout = configuration.requestTimeout {
@@ -142,7 +135,7 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
             do {
                 return .reconciled(try await reconcile(id))
             } catch {
-                return .event(.reconcileFailed(error))
+                return .reconcileFailed(error)
             }
         }
     }
@@ -152,7 +145,7 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
         startJob(kind, for: id) {
             do {
                 try await clock.sleep(for: delay)
-                return .event(event)
+                return event
             } catch {
                 return nil
             }
@@ -161,19 +154,19 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
 
     /// Starts `work` off the main actor as the only job of its kind for `id`, cancelling the one it
     /// replaces.
-    private func startJob(_ kind: JobKind, for id: ID, _ work: @escaping @Sendable () async -> JobResult?) {
+    private func startJob(_ kind: JobKind, for id: ID, _ work: @escaping @Sendable () async -> ItemEvent<Value>?) {
         let key = JobKey(id: id, kind: kind)
         jobs[key]?.task.cancel()
         nextToken += 1
         let token = nextToken
         let task = Task { [weak self] in
-            let result = await work()
-            self?.finishJob(key, token: token, result: result)
+            let event = await work()
+            self?.finishJob(key, token: token, event: event)
         }
         jobs[key] = Job(token: token, task: task)
     }
 
-    private func finishJob(_ key: JobKey, token: Int, result: JobResult?) {
+    private func finishJob(_ key: JobKey, token: Int, event: ItemEvent<Value>?) {
         guard jobs[key]?.token == token else { return }
         jobs[key] = nil
         // A request and its timeout race; whichever ends first cancels the other.
@@ -182,13 +175,7 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
         case .timeout: cancelJob(.request, for: key.id)
         case .debounce, .retry, .reconcile: break
         }
-        guard let result else { return }
-        let event: ItemEvent<Value> =
-            switch result {
-            case .event(let event): event
-            case .replied(let generation, let reply): .succeeded(generation: generation, reply: reply, at: tick())
-            case .reconciled(let value): .reconciled(value, at: tick())
-            }
+        guard let event else { return }
         handle(event, for: key.id)
     }
 

@@ -14,8 +14,8 @@ enum FailureKind: Sendable, Hashable {
 struct IngestStamp: Sendable, Hashable {
     /// When the fetch started. Always available.
     var startedAt: LogicalTime
-    /// The server's version of the item, if the API has one. Preferred over `startedAt` when both
-    /// sides have a version.
+    /// The server's version of the item, if the API has one. A fetch is stale if either its
+    /// version or its start time says so.
     var version: Int?
 }
 
@@ -31,11 +31,11 @@ enum ItemEvent<Value: Equatable & Sendable>: Sendable {
     case retryFired
     /// The request for `generation` succeeded. A `nil` reply means the requested value was applied
     /// (FR-3).
-    case succeeded(generation: Int, reply: Reply<Value>?, at: LogicalTime)
+    case succeeded(generation: Int, reply: Reply<Value>?)
     /// The request for `generation` failed.
     case failed(generation: Int, error: any Error, kind: FailureKind)
     /// The `reconcile` hook reported the server's value (FR-14).
-    case reconciled(Value, at: LogicalTime)
+    case reconciled(Value)
     /// The `reconcile` hook failed.
     case reconcileFailed(any Error)
     /// A feed or detail fetch brought the server's value (FR-16).

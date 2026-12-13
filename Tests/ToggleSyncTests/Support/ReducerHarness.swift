@@ -47,16 +47,17 @@ struct Item {
         self.policy = policy
     }
 
+    /// Applies `event` one tick after the previous one.
     mutating func on(_ event: ItemEvent<Bool>) -> [Fx] {
-        state.reduce(event, policy: policy).map(Fx.init)
+        now += 1
+        return state.reduce(event, at: now, policy: policy).map(Fx.init)
     }
 
     mutating func tap(_ value: Bool) -> [Fx] { on(.intent(value)) }
 
     mutating func ok(_ generation: Int, _ value: Bool? = nil, count: Int? = nil, version: Int? = nil) -> [Fx] {
-        now += 1
         let reply = value.map { Reply(value: $0, count: count, version: version) }
-        return on(.succeeded(generation: generation, reply: reply, at: now))
+        return on(.succeeded(generation: generation, reply: reply))
     }
 
     mutating func fail(_ generation: Int, _ kind: FailureKind, _ error: TestError = .server) -> [Fx] {

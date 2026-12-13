@@ -1,6 +1,7 @@
 extension ItemState {
-    /// Applies `event` and returns the work it calls for. Pure and synchronous: no I/O, no clock,
-    /// no concurrency, so every rule here can be tested with plain values.
+    /// Applies `event`, which happened at `now`, and returns the work it calls for. Pure and
+    /// synchronous: no I/O, no clock, no concurrency, so every rule here can be tested with plain
+    /// values.
     ///
     /// Rules:
     /// - Only user intents change `desired`, with two exceptions: a rollback, and a server that
@@ -12,10 +13,10 @@ extension ItemState {
     ///   errors or uncertainty (FR-10, FR-13).
     /// - Results for a request that is no longer in flight (it was cancelled) are dropped: they
     ///   can't be ordered against newer answers.
-    mutating func reduce(_ event: ItemEvent<Value>, policy: ReducerPolicy) -> [ItemEffect<Value>] {
+    mutating func reduce(_ event: ItemEvent<Value>, at now: LogicalTime, policy: ReducerPolicy) -> [ItemEffect<Value>] {
         switch event {
         case .intent(let value):
-            return intend(value, policy: policy)
+            return intend(value, at: now, policy: policy)
 
         case .retry:
             guard status == .failed || status == .uncertain, !isBusy else { return [] }
@@ -35,17 +36,17 @@ extension ItemState {
             isRetryScheduled = false
             return advance()
 
-        case .succeeded(let generation, let reply, let at):
-            return succeed(generation: generation, reply: reply, at: at)
+        case .succeeded(let generation, let reply):
+            return succeed(generation: generation, reply: reply, at: now)
 
         case .failed(let generation, let error, let kind):
-            return fail(generation: generation, error: error, kind: kind, policy: policy)
+            return fail(generation: generation, error: error, kind: kind, at: now, policy: policy)
 
-        case .reconciled(let value, let at):
+        case .reconciled(let value):
             guard isReconciling else { return [] }
             isReconciling = false
             consecutiveFailures = 0
-            learn(value, count: nil, version: nil, at: at)
+            learn(value, count: nil, version: nil, at: now)
             return settle()
 
         case .reconcileFailed:
@@ -58,7 +59,7 @@ extension ItemState {
         }
     }
 
-    private mutating func intend(_ value: Value, policy: ReducerPolicy) -> [ItemEffect<Value>] {
+    private mutating func intend(_ value: Value, at now: LogicalTime, policy: ReducerPolicy) -> [ItemEffect<Value>] {
         generation += 1
         desired = value
         error = nil
@@ -68,7 +69,7 @@ extension ItemState {
             effects.append(.cancel(generation: inFlight.generation))
             self.inFlight = nil
             // The cancelled request may still have reached the server.
-            confirmed = nil
+            forgetConfirmed(at: now)
         }
         if inFlight != nil || isRetryScheduled || isReconciling {
             // Whatever is under way reports back, and the latest choice is sent then (FR-6).
@@ -110,6 +111,7 @@ extension ItemState {
         generation: Int,
         error: any Error,
         kind: FailureKind,
+        at now: LogicalTime,
         policy: ReducerPolicy
     ) -> [ItemEffect<Value>] {
         guard let inFlight, inFlight.generation == generation else { return [] }
@@ -130,7 +132,7 @@ extension ItemState {
 
         case .uncertain:
             // The server may have applied the request, so what it holds is no longer known.
-            confirmed = nil
+            forgetConfirmed(at: now)
             consecutiveFailures += 1
             let effects = isLatest ? becomeUncertain() : []
             if policy.reconciles {
@@ -163,15 +165,11 @@ extension ItemState {
     }
 
     private mutating func ingest(_ value: Value, count: Int?, stamp: IngestStamp) -> [ItemEffect<Value>] {
-        let isStale =
-            if let version = stamp.version, let confirmedVersion {
-                version < confirmedVersion
-            } else if let confirmedAt {
-                stamp.startedAt < confirmedAt
-            } else {
-                false
-            }
-        guard !isStale else { return [] }
+        // Either signal is enough: a reply without a version can be newer than a fetch whose
+        // version looks current.
+        let isOlderVersion = stamp.version.flatMap { version in confirmedVersion.map { version < $0 } } ?? false
+        let startedTooEarly = staleBefore.map { stamp.startedAt < $0 } ?? false
+        guard !isOlderVersion, !startedTooEarly else { return [] }
         learn(value, count: count, version: stamp.version, at: stamp.startedAt)
 
         // While the user's choice is on its way, it stays on screen; the server's answer sorts it
@@ -193,7 +191,13 @@ extension ItemState {
         if let version {
             confirmedVersion = version
         }
-        confirmedAt = max(confirmedAt ?? at, at)
+        staleBefore = max(staleBefore ?? at, at)
+    }
+
+    /// The server may now hold either value. Fetches that started before now can't say which.
+    private mutating func forgetConfirmed(at now: LogicalTime) {
+        confirmed = nil
+        staleBefore = max(staleBefore ?? now, now)
     }
 
     /// After the server answered: done if it holds the user's choice, otherwise send it.

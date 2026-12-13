@@ -21,7 +21,7 @@ import Testing
         var item = Item(policy: ReducerPolicy(reconciles: true))
         _ = item.tap(true)
         #expect(item.fail(1, .uncertain, .timeout) == [.uncertain, .reconcile])
-        #expect(item.on(.reconciled(true, at: 20)) == [.confirm(true)])
+        #expect(item.on(.reconciled(true)) == [.confirm(true)])
         #expect(item.state.status == .synced)
     }
 
@@ -29,7 +29,7 @@ import Testing
         var item = Item(policy: ReducerPolicy(reconciles: true))
         _ = item.tap(true)
         _ = item.fail(1, .uncertain, .timeout)
-        #expect(item.on(.reconciled(false, at: 20)) == [.send(gen: 1, true)])
+        #expect(item.on(.reconciled(false)) == [.send(gen: 1, true)])
         #expect(item.state.status == .pending)
     }
 

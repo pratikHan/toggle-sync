@@ -39,18 +39,52 @@ import Testing
         #expect(item.state.desired == false)
     }
 
-    @Test func versionsWinOverStartTimes() {
+    @Test func fetchIsStaleIfEitherItsVersionOrItsStartSaysSo() {
         var item = Item()
         _ = item.tap(true)
         _ = item.ok(1, true, version: 4)
 
-        // Started earlier, but the server says it's newer.
-        _ = item.ingest(false, startedAt: 5, version: 5)
-        #expect(item.state.desired == false)
+        // Started after the reply, but the server says it's older.
+        _ = item.ingest(false, startedAt: item.now + 1, version: 3)
+        #expect(item.state.desired == true)
 
-        // Started later, but the server says it's older.
-        _ = item.ingest(true, startedAt: 99, version: 3)
+        // Newer version, but started before the reply.
+        _ = item.ingest(false, startedAt: 5, version: 5)
+        #expect(item.state.desired == true)
+
+        _ = item.ingest(false, startedAt: item.now + 1, version: 5)
         #expect(item.state.desired == false)
+    }
+
+    @Test func replyWithoutAVersionStillMakesEarlierFetchesStale() {
+        var item = Item()
+        _ = item.ingest(false, startedAt: 1, version: 0)
+        let fetchStart = item.now + 1
+        _ = item.tap(true)
+        _ = item.ok(1)
+        // Version 0 looks current, but the fetch started before the reply.
+        _ = item.ingest(false, startedAt: fetchStart, version: 0)
+        #expect(item.state.desired == true)
+    }
+
+    @Test func fetchStartedBeforeATimeoutIsStale() {
+        var item = Item(policy: ReducerPolicy(maxAttempts: 1))
+        let fetchStart = item.now + 1
+        _ = item.tap(true)
+        _ = item.fail(1, .uncertain, .timeout)
+        // The request may have landed after this fetch read the server.
+        _ = item.ingest(false, startedAt: fetchStart)
+        #expect(item.state.desired == true)
+        #expect(item.state.status == .uncertain)
+    }
+
+    @Test func fetchStartedBeforeACancelIsStale() {
+        var item = Item(policy: ReducerPolicy(cancelsInFlight: true))
+        let fetchStart = item.now + 1
+        _ = item.tap(true)
+        _ = item.tap(false)
+        _ = item.ingest(true, startedAt: fetchStart)
+        #expect(item.state.confirmed == nil)
     }
 
     @Test func fetchedDataReplacesAFailedChoice() {
