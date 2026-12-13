@@ -132,6 +132,8 @@ public final class ToggleSync<ID: Hashable & Sendable> {
     /// (FR-17).
     ///
     /// - Parameters:
+    ///   - id: The item.
+    ///   - isOn: The item's value on the server.
     ///   - count: The server's count for the item, such as its number of likes.
     ///   - version: A server version or timestamp that increases with every change, if the API
     ///     has one.
