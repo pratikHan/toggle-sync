@@ -220,7 +220,7 @@ struct Simulation {
             let reply =
                 setup.emptyReplies && coin()
                 ? nil
-                : Reply(value: serverValue, count: serverCount, version: setup.versioned ? serverVersion : nil)
+                : ToggleReply(value: serverValue, count: serverCount, version: setup.versioned ? serverVersion : nil)
             handle(.succeeded(generation: sent.generation, reply: reply), action)
 
         case .failDefinite, .failTransient:

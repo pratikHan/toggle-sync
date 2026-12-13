@@ -91,12 +91,12 @@ extension ItemState {
         return effects + send()
     }
 
-    private mutating func succeed(generation: Int, reply: Reply<Value>?, at: LogicalTime) -> [ItemEffect<Value>] {
+    private mutating func succeed(generation: Int, reply: ToggleReply<Value>?, at: LogicalTime) -> [ItemEffect<Value>] {
         guard let inFlight, inFlight.generation == generation else { return [] }
         self.inFlight = nil
         consecutiveFailures = 0
 
-        let reply = reply ?? Reply(value: inFlight.value)
+        let reply = reply ?? ToggleReply(value: inFlight.value)
         let isOlderThanKnown = reply.version.flatMap { version in confirmedVersion.map { version < $0 } } ?? false
         if !isOlderThanKnown {
             learn(reply.value, count: reply.count, version: reply.version, at: at)

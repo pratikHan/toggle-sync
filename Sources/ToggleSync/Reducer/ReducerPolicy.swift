@@ -1,5 +1,5 @@
 /// What to do when the server refuses the user's latest choice (FR-12).
-enum FailurePolicy: Sendable, Hashable {
+public enum FailurePolicy: Sendable, Hashable {
     /// Go back to the server's value and report `didRollback`. Falls back to `keep` when the
     /// server's value is unknown, because there is nothing to go back to.
     case rollback

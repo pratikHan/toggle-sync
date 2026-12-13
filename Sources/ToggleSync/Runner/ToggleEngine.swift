@@ -9,7 +9,7 @@
 /// mistaken for the retry that replaced it, even though both carry the same generation.
 @MainActor
 final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
-    typealias Perform = @Sendable (ID, Value) async throws -> Reply<Value>?
+    typealias Perform = @Sendable (ID, Value) async throws -> ToggleReply<Value>?
     typealias Reconcile = @Sendable (ID) async throws -> Value
 
     /// Called after an item's state changes.
@@ -19,7 +19,7 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
 
     private(set) var items: [ID: ItemState<Value>] = [:]
 
-    private let configuration: Configuration
+    private let configuration: ToggleConfiguration
     private let policy: ReducerPolicy
     private let clock: any Clock<Duration>
     private let perform: Perform
@@ -27,10 +27,9 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
 
     private var jobs: [JobKey: Job] = [:]
     private var nextToken = 0
-    private var now: LogicalTime = 0
 
     init(
-        configuration: Configuration = Configuration(),
+        configuration: ToggleConfiguration = ToggleConfiguration(),
         clock: any Clock<Duration> = ContinuousClock(),
         perform: @escaping Perform,
         reconcile: Reconcile? = nil
@@ -49,8 +48,7 @@ final class ToggleEngine<ID: Hashable & Sendable, Value: Equatable & Sendable> {
     /// Advances the logical clock and returns the new time. Every event gets a time, and fetches
     /// take one when they start, so their data can be ordered against what the item learned (FR-17).
     func tick() -> LogicalTime {
-        now += 1
-        return now
+        LogicalClock.next()
     }
 
     /// Applies `event` to the item, creating it for an intent or an ingest, then runs the effects.

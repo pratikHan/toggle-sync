@@ -15,7 +15,7 @@ final class ScriptedServer: @unchecked Sendable {
 
     private let lock = NSLock()
     private var calls: [Call] = []
-    private var continuations: [Int: CheckedContinuation<Reply<Bool>?, any Error>] = [:]
+    private var continuations: [Int: CheckedContinuation<ToggleReply<Bool>?, any Error>] = [:]
     private var ignoringCancellation = false
 
     var callCount: Int { lock.withLock { calls.count } }
@@ -29,7 +29,7 @@ final class ScriptedServer: @unchecked Sendable {
 
     subscript(index: Int) -> Call { lock.withLock { calls[index] } }
 
-    func perform(_ id: String, _ value: Bool) async throws -> Reply<Bool>? {
+    func perform(_ id: String, _ value: Bool) async throws -> ToggleReply<Bool>? {
         let index = lock.withLock {
             calls.append(Call(id: id, value: value, onMainThread: Thread.isMainThread))
             return calls.count - 1
@@ -47,7 +47,7 @@ final class ScriptedServer: @unchecked Sendable {
         }
     }
 
-    func succeed(_ index: Int, _ reply: Reply<Bool>? = nil) {
+    func succeed(_ index: Int, _ reply: ToggleReply<Bool>? = nil) {
         answer(index) { $0.resume(returning: reply) }
     }
 
@@ -55,7 +55,7 @@ final class ScriptedServer: @unchecked Sendable {
         answer(index) { $0.resume(throwing: error) }
     }
 
-    private func register(_ index: Int, _ continuation: CheckedContinuation<Reply<Bool>?, any Error>) {
+    private func register(_ index: Int, _ continuation: CheckedContinuation<ToggleReply<Bool>?, any Error>) {
         lock.lock()
         defer { lock.unlock() }
         if Task.isCancelled, !ignoringCancellation {
@@ -70,7 +70,7 @@ final class ScriptedServer: @unchecked Sendable {
     private func answer(
         _ index: Int,
         cancelled: Bool = false,
-        _ resume: (CheckedContinuation<Reply<Bool>?, any Error>) -> Void
+        _ resume: (CheckedContinuation<ToggleReply<Bool>?, any Error>) -> Void
     ) {
         let continuation = lock.withLock {
             let continuation = continuations.removeValue(forKey: index)

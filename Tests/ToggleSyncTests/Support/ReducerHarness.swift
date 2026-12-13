@@ -56,7 +56,7 @@ struct Item {
     mutating func tap(_ value: Bool) -> [Fx] { on(.intent(value)) }
 
     mutating func ok(_ generation: Int, _ value: Bool? = nil, count: Int? = nil, version: Int? = nil) -> [Fx] {
-        let reply = value.map { Reply(value: $0, count: count, version: version) }
+        let reply = value.map { ToggleReply(value: $0, count: count, version: version) }
         return on(.succeeded(generation: generation, reply: reply))
     }
 

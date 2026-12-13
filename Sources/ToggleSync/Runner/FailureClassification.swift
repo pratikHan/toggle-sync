@@ -1,7 +1,10 @@
 import Foundation
 
-/// The error reported when a request takes longer than `Configuration.requestTimeout`.
-struct RequestTimedOut: Error, Equatable {}
+/// The error reported when a request takes longer than ``ToggleConfiguration/requestTimeout``.
+public struct RequestTimedOut: Error, Equatable {
+    /// Creates the error.
+    public init() {}
+}
 
 extension FailureKind {
     /// The default sorting of errors thrown by `perform`.
@@ -11,7 +14,7 @@ extension FailureKind {
     /// - No connection at all means nothing was sent, so it is `.transient`.
     /// - Anything else, including the app's own errors for HTTP 4xx/5xx, is `.definite`. Apps that
     ///   want to retry a 503 supply their own `classify`.
-    init(classifying error: any Error) {
+    public init(classifying error: any Error) {
         if error is RequestTimedOut {
             self = .uncertain
             return

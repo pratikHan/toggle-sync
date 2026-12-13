@@ -14,9 +14,9 @@ final class EngineHarness {
 
     init(
         reconcile: ToggleEngine<String, Bool>.Reconcile? = nil,
-        configure: (inout Configuration) -> Void = { _ in }
+        configure: (inout ToggleConfiguration) -> Void = { _ in }
     ) {
-        var configuration = Configuration()
+        var configuration = ToggleConfiguration()
         configuration.backoff = .constant(.seconds(1))
         configure(&configuration)
         let server = server
@@ -159,7 +159,7 @@ final class EngineHarness {
         await waitUntil { h.server.callCount == 2 }
 
         // Same generation as the retry, but not the current job.
-        h.server.succeed(0, Reply(value: false))
+        h.server.succeed(0, ToggleReply(value: false))
         await letTasksRun()
         #expect(h.outcomes == [.uncertain])
         #expect(h.state?.inFlight?.attempt == 2)
